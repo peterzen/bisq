@@ -1,5 +1,6 @@
 package bisq.gradle.packaging
 
+import bisq.gradle.packaging.jpackage.package_formats.PackageFormat
 import org.gradle.api.tasks.TaskAction
 
 abstract class RpmJpackageTask : JPackageTask() {
@@ -12,4 +13,6 @@ abstract class RpmJpackageTask : JPackageTask() {
         RpmPackager(jPackagePath, jPackageConfig)
             .build(computePackageFormatConfigs())
     }
+
+    override fun packageFormatsToClean(): Set<PackageFormat> = setOf(PackageFormat.RPM)
 }

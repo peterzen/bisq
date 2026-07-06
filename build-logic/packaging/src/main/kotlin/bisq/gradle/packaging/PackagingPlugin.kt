@@ -32,8 +32,13 @@ class PackagingPlugin @Inject constructor(private val javaToolchainService: Java
         val jPackageTaskConfiguration = jPackageTaskConfiguration(installDistTask, jarTask, javaApplicationExtension)
 
         project.tasks.register<JPackageTask>("generateInstallers", jPackageTaskConfiguration)
-        project.tasks.register<DebJpackageTask>("deb", jPackageTaskConfiguration)
+        val debTask = project.tasks.register<DebJpackageTask>("deb", jPackageTaskConfiguration)
         project.tasks.register<RpmJpackageTask>("rpm", jPackageTaskConfiguration)
+            .configure {
+                // Both tasks share the output and jpackage temp directories, so they must
+                // not run concurrently when requested in the same build.
+                mustRunAfter(debTask)
+            }
     }
 
     private fun jPackageTaskConfiguration(

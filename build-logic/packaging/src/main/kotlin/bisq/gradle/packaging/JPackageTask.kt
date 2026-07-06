@@ -69,9 +69,15 @@ abstract class JPackageTask : DefaultTask() {
         )
     }
 
+    // The formats whose stale artifacts get deleted before this task runs. Limited to the
+    // formats the task itself produces, so the deb and rpm tasks can share the output
+    // directory without wiping each other's artifacts.
+    protected open fun packageFormatsToClean(): Set<PackageFormat> =
+        computePackageFormatConfigs().packageFormats
+
     private fun deleteExistingInstallerArtifacts(outputDirectoryFile: File) {
         outputDirectoryFile.mkdirs()
-        val installerExtensions = PackageFormat.values()
+        val installerExtensions = packageFormatsToClean()
             .map { it.fileExtension }
             .toSet()
         outputDirectoryFile.listFiles()
