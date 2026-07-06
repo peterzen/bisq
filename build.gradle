@@ -2066,11 +2066,16 @@ tasks.register('generateInstallerManifest') {
     group = 'verification'
     description = 'Builds desktop OS installer artifacts and writes canonical SHA-256 installer manifests.'
 
-    def desktopGenerateInstallers = project(':desktop').tasks.named('generateInstallers')
-    def desktopInstallerDir = project(':desktop').layout.buildDirectory.dir('packaging/jpackage/packages')
+    // On Linux the DEB and RPM installers are built by dedicated tasks; the generic
+    // generateInstallers task rejects those formats.
+    def isLinuxHost = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('linux')
+    def desktopInstallerTasks = isLinuxHost
+            ? [project(':desktop').tasks.named('deb'), project(':desktop').tasks.named('rpm')]
+            : [project(':desktop').tasks.named('generateInstallers')]
+    def desktopInstallerDir = project(':desktop').layout.buildDirectory.dir('packaging')
 
     dependsOn tasks.named('verifyReleaseEnvironment')
-    dependsOn desktopGenerateInstallers
+    desktopInstallerTasks.each { dependsOn it }
 
     inputs.files(provider {
         installerArtifactsIn(desktopInstallerDir.get().asFile)
@@ -2138,7 +2143,7 @@ tasks.register('generateInstallerStructureReport') {
     group = 'verification'
     description = 'Writes investigation reports for installer package internals where local tools are available.'
 
-    def desktopInstallerDir = project(':desktop').layout.buildDirectory.dir('packaging/jpackage/packages')
+    def desktopInstallerDir = project(':desktop').layout.buildDirectory.dir('packaging')
 
     dependsOn tasks.named('generateInstallerManifest')
 
