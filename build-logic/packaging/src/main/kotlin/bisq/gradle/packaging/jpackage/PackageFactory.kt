@@ -42,6 +42,15 @@ class PackageFactory(private val jPackagePath: Path, private val jPackageConfig:
 
                 "--main-class", appConfig.mainClassName,
                 "--java-options", appConfig.jvmArgs.joinToString(separator = " "),
+
+                // The first four options replicate jpackage's default jlink options (passing
+                // --jlink-options replaces the defaults). The generate-jli-classes plugin is
+                // disabled because its pregenerated java.lang.invoke classes are not
+                // deterministic, which breaks reproducible builds; the classes get generated
+                // at runtime instead.
+                "--jlink-options",
+                "--strip-native-commands --strip-debug --no-man-pages --no-header-files " +
+                        "--disable-plugin generate-jli-classes",
             )
         }
 
