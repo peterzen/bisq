@@ -6,6 +6,7 @@ import bisq.gradle.packaging.jpackage.package_formats.JPackagePackageFormatConfi
 import bisq.gradle.packaging.jpackage.package_formats.PackageFormat
 import org.gradle.api.GradleException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
@@ -13,7 +14,7 @@ class DebPackager(private val jPackagePath: Path, private val jPackageConfig: JP
     fun build(packageFormatConfigs: JPackagePackageFormatConfigs) {
         val linuxPackager = LinuxPackager(jPackagePath, jPackageConfig, packageFormatConfigs)
         linuxPackager.build(PackageFormat.DEB)
-        relaxDebT64Dependencies(jPackageConfig)
+        normalizeDebPackage(jPackageConfig)
     }
 
     // Debian/Ubuntu 24.04 renamed many libraries during the 64-bit time_t transition,
@@ -22,7 +23,7 @@ class DebPackager(private val jPackagePath: Path, private val jPackageConfig: JP
     // a t64-transitioned system pins `libasound2t64` and refuses to install on Ubuntu
     // 22.04 where only the un-suffixed name exists. Rewrite the Depends field so each
     // `<pkg>t64` entry becomes `<pkg>t64 | <pkg>`, satisfying both old and new releases.
-    fun relaxDebT64Dependencies(jPackageConfig: JPackageConfig) {
+    fun normalizeDebPackage(jPackageConfig: JPackageConfig) {
         val debPath = PackageFactory.findSinglePackageArtifact(PackageFormat.DEB, jPackageConfig)
         val repackRoot = jPackageConfig.temporaryDirPath.resolve("deb-repack")
         val repackRootFile = repackRoot.toFile()
@@ -47,7 +48,8 @@ class DebPackager(private val jPackagePath: Path, private val jPackageConfig: JP
             throw GradleException("DEB control file not found after extraction: ${controlFile.toAbsolutePath()}")
         }
         val original = Files.readString(controlFile)
-        val updated = relaxT64Dependencies(original)
+        var updated = relaxT64Dependencies(original)
+        updated = normalizeInstalledSize(updated, payloadRoot)
         if (updated == original) {
             return
         }
@@ -69,6 +71,23 @@ class DebPackager(private val jPackagePath: Path, private val jPackageConfig: JP
         PackageFactory.normalizePathTimestamps(debPath)
     }
 
+
+    // jpackage derives Installed-Size from the on-disk size of its staging area, which
+    // depends on filesystem block allocation and therefore varies between build
+    // environments even for byte-identical payloads. Recompute it deterministically
+    // from the payload file sizes so the control file is reproducible.
+    private fun normalizeInstalledSize(controlFileContent: String, payloadRoot: Path): String {
+        val debianDir = payloadRoot.resolve("DEBIAN")
+        val payloadBytes = Files.walk(payloadRoot).use { paths ->
+            paths.filter { path ->
+                Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && !path.startsWith(debianDir)
+            }.mapToLong { path -> Files.size(path) }.sum()
+        }
+        val installedSizeKb = payloadBytes / 1024
+        return controlFileContent.split("\n").joinToString("\n") { line ->
+            if (line.startsWith("Installed-Size:")) "Installed-Size: $installedSizeKb" else line
+        }
+    }
 
     private fun relaxT64Dependencies(controlFileContent: String): String {
         val lines = controlFileContent.split("\n")
