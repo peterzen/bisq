@@ -2,6 +2,15 @@ name: Linux Release Builder
 
 on:
   workflow_dispatch:
+  # Run automatically on pull requests that touch packaging or release tooling,
+  # so regressions in the evidence pipeline surface before a release is cut.
+  pull_request:
+    paths:
+      - '.github/workflows/release-builder.yml'
+      - 'docker/release-builder/**'
+      - 'build-logic/**'
+      - 'build.gradle'
+      - 'gradle/**'
 
 permissions:
   contents: read
