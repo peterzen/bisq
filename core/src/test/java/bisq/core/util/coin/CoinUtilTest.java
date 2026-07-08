@@ -120,4 +120,46 @@ public class CoinUtilTest {
                 "Minimum trade amount allowed with low maxTradeLimit should still respect that limit, even if result does not respect the factor specified."
         );
     }
+
+    @Test
+    public void testGetAdjustedAmountWithCoarseRoundingFactors() {
+        // 0.03017 BTC at 10000 USD/BTC is 301.70 USD. With factor 50 we expect rounding to
+        // 300 USD, which is 0.03 BTC.
+        Coin result = CoinUtil.getAdjustedAmount(
+                Coin.valueOf(3_017_000),
+                Price.valueOf("USD", 10000_0000),
+                1_000_000_000,
+                50);
+        assertEquals(
+                "0.03 BTC",
+                result.toFriendlyString(),
+                "Amount should get rounded to a volume of a multiple of 50 USD."
+        );
+
+        // 0.0298 BTC at 10000 USD/BTC is 298 USD. With factor 5 we expect rounding to
+        // 300 USD, which is 0.03 BTC.
+        result = CoinUtil.getAdjustedAmount(
+                Coin.valueOf(2_980_000),
+                Price.valueOf("USD", 10000_0000),
+                1_000_000_000,
+                5);
+        assertEquals(
+                "0.03 BTC",
+                result.toFriendlyString(),
+                "Amount should get rounded up to a volume of a multiple of 5 USD."
+        );
+
+        // 0.001 BTC at 10000 USD/BTC is 10 USD, which is below the smallest allowed volume of
+        // 50 USD. We expect the amount to get adjusted up to a volume of 50 USD, which is 0.005 BTC.
+        result = CoinUtil.getAdjustedAmount(
+                Coin.valueOf(100_000),
+                Price.valueOf("USD", 10000_0000),
+                1_000_000_000,
+                50);
+        assertEquals(
+                "0.005 BTC",
+                result.toFriendlyString(),
+                "Amount below the smallest allowed volume should get adjusted up to one factor unit."
+        );
+    }
 }

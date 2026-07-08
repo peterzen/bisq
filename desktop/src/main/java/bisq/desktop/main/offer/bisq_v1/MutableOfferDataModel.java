@@ -67,6 +67,7 @@ import com.google.common.collect.Range;
 
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.DoubleProperty;
+import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyDoubleProperty;
@@ -74,6 +75,7 @@ import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleDoubleProperty;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
@@ -96,6 +98,7 @@ import org.jetbrains.annotations.NotNull;
 import javax.annotation.Nullable;
 
 import static bisq.core.payment.payload.PaymentMethod.HAL_CASH_ID;
+import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
 import static java.util.Comparator.comparing;
 
@@ -125,6 +128,11 @@ public abstract class MutableOfferDataModel extends OfferDataModel implements Bs
     protected final ObjectProperty<Price> price = new SimpleObjectProperty<>();
     protected final ObjectProperty<Volume> volume = new SimpleObjectProperty<>();
     protected final ObjectProperty<Volume> minVolume = new SimpleObjectProperty<>();
+
+    // Factor used for rounding the fiat volume (and implicitly the BTC amount) for better privacy.
+    // E.g. 1 means rounded to units of 1 EUR, 10 means rounded to 10 EUR. Per-offer setting, not persisted.
+    public static final int NO_ROUNDING_FACTOR = 1;
+    protected final IntegerProperty roundingFactor = new SimpleIntegerProperty(NO_ROUNDING_FACTOR);
 
     // Percentage value of buyer security deposit. E.g. 0.01 means 1% of trade amount
     protected final DoubleProperty buyerSecurityDeposit = new SimpleDoubleProperty();
@@ -411,6 +419,8 @@ public abstract class MutableOfferDataModel extends OfferDataModel implements Bs
                 minVolume.set(null);
                 price.set(null);
                 marketPriceMargin = 0;
+                // The rounding factor options are currency dependent, so we reset the factor
+                roundingFactor.set(NO_ROUNDING_FACTOR);
             }
 
             this.tradeCurrency = tradeCurrency;
@@ -579,7 +589,7 @@ public abstract class MutableOfferDataModel extends OfferDataModel implements Bs
         if (isUsingHalCashAccount())
             volumeByAmount = VolumeUtil.getAdjustedVolumeForHalCash(volumeByAmount);
         else if (CurrencyUtil.isFiatCurrency(tradeCurrencyCode.get()))
-            volumeByAmount = VolumeUtil.getRoundedFiatVolume(volumeByAmount);
+            volumeByAmount = VolumeUtil.getAdjustedFiatVolume(volumeByAmount, roundingFactor.get());
         return volumeByAmount;
     }
 
@@ -590,7 +600,7 @@ public abstract class MutableOfferDataModel extends OfferDataModel implements Bs
                 if (isUsingHalCashAccount())
                     value = CoinUtil.getAdjustedAmountForHalCash(value, price.get(), getMaxTradeLimit());
                 else if (CurrencyUtil.isFiatCurrency(tradeCurrencyCode.get()))
-                    value = CoinUtil.getRoundedFiatAmount(value, price.get(), getMaxTradeLimit());
+                    value = CoinUtil.getAdjustedAmount(value, price.get(), getMaxTradeLimit(), roundingFactor.get());
 
                 calculateVolume();
 
@@ -804,5 +814,14 @@ public abstract class MutableOfferDataModel extends OfferDataModel implements Bs
 
     public boolean isUsingHalCashAccount() {
         return paymentAccount.hasPaymentMethodWithId(HAL_CASH_ID);
+    }
+
+    public int getRoundingFactor() {
+        return roundingFactor.get();
+    }
+
+    public void setRoundingFactor(int factor) {
+        checkArgument(factor > 0, "roundingFactor needs to be positive");
+        roundingFactor.set(factor);
     }
 }

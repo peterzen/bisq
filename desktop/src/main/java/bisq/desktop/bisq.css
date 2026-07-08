@@ -416,6 +416,23 @@ tree-table-view:focused {
     -fx-padding: 10;
 }
 
+.input-with-border .rounding-factor-menu-button,
+.input-with-border-readonly .rounding-factor-menu-button {
+    -fx-background-color: transparent;
+    -fx-font-size: 0.692em;
+    -fx-padding: 0 6 0 0;
+}
+
+.input-with-border .rounding-factor-menu-button > .label,
+.input-with-border-readonly .rounding-factor-menu-button > .label {
+    -fx-text-fill: -bs-color-gray-6;
+}
+
+.input-with-border .rounding-factor-menu-button > .arrow-button > .arrow,
+.input-with-border-readonly .rounding-factor-menu-button > .arrow-button > .arrow {
+    -fx-background-color: -bs-color-gray-6;
+}
+
 .input-with-border-readonly {
     -fx-background-color: -bs-color-gray-1;
     -fx-border-width: 0;

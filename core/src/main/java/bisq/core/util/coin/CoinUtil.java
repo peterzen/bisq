@@ -141,7 +141,7 @@ public class CoinUtil {
      * @return The adjusted amount
      */
     @VisibleForTesting
-    static Coin getAdjustedAmount(Coin amount, Price price, long maxTradeLimit, int factor) {
+    public static Coin getAdjustedAmount(Coin amount, Price price, long maxTradeLimit, int factor) {
         checkArgument(
                 amount.getValue() >= 10_000,
                 "amount needs to be above minimum of 10k satoshis"

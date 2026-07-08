@@ -78,9 +78,13 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -155,6 +159,7 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
     protected Label amountBtcLabel, volumeCurrencyLabel, minAmountBtcLabel;
     private ComboBox<PaymentAccount> paymentAccountsComboBox;
     private ComboBox<TradeCurrency> currencyComboBox;
+    private MenuButton roundingFactorMenuButton;
     private ImageView qrCodeImageView;
     private VBox currencySelection, fixedPriceBox, percentagePriceBox, currencyTextFieldBox, triggerPriceVBox;
     private HBox fundingHBox, firstRowHBox, secondRowHBox, placeOfferBox, amountValueCurrencyBox,
@@ -579,6 +584,7 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
 
             model.onPaymentAccountSelected(paymentAccount);
             model.onCurrencySelected(model.getTradeCurrency());
+            updateRoundingFactorMenu();
 
             if (paymentAccount.hasMultipleCurrencies()) {
                 final List<TradeCurrency> tradeCurrencies = paymentAccount.getTradeCurrencies();
@@ -604,6 +610,51 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
 
     private void onCurrencyComboBoxSelected() {
         model.onCurrencySelected(currencyComboBox.getSelectionModel().getSelectedItem());
+        updateRoundingFactorMenu();
+    }
+
+    private void updateRoundingFactorMenu() {
+        String currencyCode = model.tradeCurrencyCode.get();
+        boolean showMenu = CurrencyUtil.isFiatCurrency(currencyCode);
+        roundingFactorMenuButton.setVisible(showMenu);
+        roundingFactorMenuButton.setManaged(showMenu);
+        if (!showMenu)
+            return;
+
+        roundingFactorMenuButton.setTooltip(new Tooltip(Res.get("createOffer.roundTo") + "\n\n" +
+                Res.get("createOffer.roundTo.tooltip", currencyCode)));
+
+        ToggleGroup toggleGroup = new ToggleGroup();
+        roundingFactorMenuButton.getItems().clear();
+        for (int factor : model.getRoundingFactorOptions()) {
+            RadioMenuItem item = new RadioMenuItem(factor == MutableOfferDataModel.NO_ROUNDING_FACTOR
+                    ? Res.get("createOffer.roundTo.noRounding")
+                    : Res.get("createOffer.roundTo.item", factor, currencyCode));
+            item.setToggleGroup(toggleGroup);
+            item.setUserData(factor);
+            item.setOnAction(e -> {
+                model.onRoundingFactorSelected(factor);
+                updateRoundingFactorMenuState();
+            });
+            roundingFactorMenuButton.getItems().add(item);
+        }
+        updateRoundingFactorMenuState();
+    }
+
+    private void updateRoundingFactorMenuState() {
+        // For HalCash the amount always needs to be a multiple of 10 EUR, so the control is fixed
+        boolean isHalCash = model.getDataModel().isUsingHalCashAccount();
+        roundingFactorMenuButton.setDisable(isHalCash);
+        int activeFactor = isHalCash ? 10 : model.getDataModel().getRoundingFactor();
+        roundingFactorMenuButton.setText(String.valueOf(activeFactor));
+
+        for (MenuItem item : roundingFactorMenuButton.getItems()) {
+            if (item instanceof RadioMenuItem) {
+                int factor = (int) item.getUserData();
+                ((RadioMenuItem) item).setSelected(factor == activeFactor);
+                item.setDisable(!model.isRoundingFactorReachable(factor));
+            }
+        }
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -793,6 +844,7 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
             marketBasedPriceTextField.clear();
             volumeTextField.clear();
             triggerPriceInputTextField.clear();
+            updateRoundingFactorMenu();
             if (!CurrencyUtil.isFiatCurrency(newValue)) {
                 if (model.isShownAsBuyOffer()) {
                     placeOfferButton.updateText(Res.get("createOffer.placeOfferButtonAltcoin", Res.get("shared.buy"),
@@ -1408,6 +1460,16 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         editOfferElements.add(volumeTextField);
         volumeCurrencyLabel = volumeValueCurrencyBoxTuple.third;
         editOfferElements.add(volumeCurrencyLabel);
+
+        // "Round amount to" privacy control. Only visible for fiat offers.
+        roundingFactorMenuButton = new MenuButton();
+        roundingFactorMenuButton.getStyleClass().add("rounding-factor-menu-button");
+        roundingFactorMenuButton.setFocusTraversable(false);
+        roundingFactorMenuButton.setOnShowing(e -> updateRoundingFactorMenuState());
+        editOfferElements.add(roundingFactorMenuButton);
+        volumeValueCurrencyBox.getChildren().add(roundingFactorMenuButton);
+        updateRoundingFactorMenu();
+
         Tuple2<Label, VBox> volumeInputBoxTuple = getTradeInputBox(volumeValueCurrencyBox, model.volumeDescriptionLabel.get());
         volumeDescriptionLabel = volumeInputBoxTuple.first;
         editOfferElements.add(volumeDescriptionLabel);
