@@ -26,8 +26,6 @@ import bisq.common.util.MathUtils;
 
 import org.bitcoinj.core.Coin;
 
-import com.google.common.annotations.VisibleForTesting;
-
 import javax.annotation.Nullable;
 
 import static bisq.core.util.VolumeUtil.getAdjustedFiatVolume;
@@ -140,8 +138,7 @@ public class CoinUtil {
      *                          1 EUR, 10 means rounded to 10 EUR, etc.
      * @return The adjusted amount
      */
-    @VisibleForTesting
-    static Coin getAdjustedAmount(Coin amount, Price price, long maxTradeLimit, int factor) {
+    public static Coin getAdjustedAmount(Coin amount, Price price, long maxTradeLimit, int factor) {
         checkArgument(
                 amount.getValue() >= 10_000,
                 "amount needs to be above minimum of 10k satoshis"

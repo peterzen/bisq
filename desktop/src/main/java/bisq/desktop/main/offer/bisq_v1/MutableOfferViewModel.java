@@ -89,7 +89,10 @@ import javafx.beans.value.ChangeListener;
 
 import javafx.util.Callback;
 
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -97,6 +100,13 @@ import static javafx.beans.binding.Bindings.createStringBinding;
 
 @Slf4j
 public abstract class MutableOfferViewModel<M extends MutableOfferDataModel> extends ActivatableWithDataModel<M> {
+    // Options for the "Round amount to" privacy control. The first entry (factor 1) means no rounding
+    // beyond the default whole-unit rounding.
+    private static final List<Integer> BASE_ROUNDING_FACTORS = List.of(1, 5, 10, 50, 100);
+    // For currencies where one unit is of very low value we scale the rounding factors accordingly.
+    private static final Set<String> LARGE_MAGNITUDE_CURRENCIES = Set.of("JPY", "KRW", "VND", "IDR");
+    private static final int LARGE_MAGNITUDE_CURRENCY_SCALE = 100;
+
     private final BtcValidator btcValidator;
     private final BsqValidator bsqValidator;
     protected final SecurityDepositValidator securityDepositValidator;
@@ -715,6 +725,42 @@ public abstract class MutableOfferViewModel<M extends MutableOfferDataModel> ext
         applyMakerFee();
     }
 
+    public void onRoundingFactorSelected(int factor) {
+        dataModel.setRoundingFactor(factor);
+
+        // Re-apply the rounding to the values currently entered
+        if (amount.get() != null && !amount.get().isEmpty()) {
+            triggerFocusOutOnAmountFields();
+            UserThread.execute(() -> onFocusOutVolumeTextField(true, false));
+        }
+    }
+
+    public List<Integer> getRoundingFactorOptions() {
+        int scale = LARGE_MAGNITUDE_CURRENCIES.contains(dataModel.getTradeCurrencyCode().get())
+                ? LARGE_MAGNITUDE_CURRENCY_SCALE
+                : 1;
+        return BASE_ROUNDING_FACTORS.stream()
+                .map(factor -> factor == MutableOfferDataModel.NO_ROUNDING_FACTOR ? factor : factor * scale)
+                .collect(Collectors.toList());
+    }
+
+    // A rounding factor is not reachable if already the smallest possible volume (1 x factor)
+    // requires a BTC amount above the max. trade limit of the account.
+    public boolean isRoundingFactorReachable(int factor) {
+        Price price = dataModel.getPrice().get();
+        String currencyCode = dataModel.getTradeCurrencyCode().get();
+        if (price == null || !price.isPositive() || !CurrencyUtil.isFiatCurrency(currencyCode))
+            return true;
+
+        try {
+            Volume smallestVolumeForFactor = Volume.parse(String.valueOf(factor), currencyCode);
+            return price.getAmountByVolume(smallestVolumeForFactor).value <= dataModel.getMaxTradeLimit();
+        } catch (Throwable t) {
+            log.warn("Could not check if rounding factor {} is reachable: {}", factor, t.toString());
+            return true;
+        }
+    }
+
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Handle focus
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -899,7 +945,7 @@ public abstract class MutableOfferViewModel<M extends MutableOfferDataModel> ext
                     if (dataModel.isUsingHalCashAccount())
                         volume = VolumeUtil.getAdjustedVolumeForHalCash(volume);
                     else if (CurrencyUtil.isFiatCurrency(tradeCurrencyCode.get()))
-                        volume = VolumeUtil.getRoundedFiatVolume(volume);
+                        volume = VolumeUtil.getAdjustedFiatVolume(volume, dataModel.getRoundingFactor());
 
                     this.volume.set(VolumeUtil.formatVolume(volume));
                 }
@@ -1203,7 +1249,7 @@ public abstract class MutableOfferViewModel<M extends MutableOfferDataModel> ext
                 if (dataModel.isUsingHalCashAccount())
                     amount = CoinUtil.getAdjustedAmountForHalCash(amount, price, maxTradeLimit);
                 else if (CurrencyUtil.isFiatCurrency(tradeCurrencyCode.get()))
-                    amount = CoinUtil.getRoundedFiatAmount(amount, price, maxTradeLimit);
+                    amount = CoinUtil.getAdjustedAmount(amount, price, maxTradeLimit, dataModel.getRoundingFactor());
             }
             dataModel.setAmount(amount);
             if (syncMinAmountWithAmount ||
@@ -1227,7 +1273,7 @@ public abstract class MutableOfferViewModel<M extends MutableOfferDataModel> ext
                 if (dataModel.isUsingHalCashAccount())
                     minAmount = CoinUtil.getAdjustedAmountForHalCash(minAmount, price, maxTradeLimit);
                 else if (CurrencyUtil.isFiatCurrency(tradeCurrencyCode.get()))
-                    minAmount = CoinUtil.getRoundedFiatAmount(minAmount, price, maxTradeLimit);
+                    minAmount = CoinUtil.getAdjustedAmount(minAmount, price, maxTradeLimit, dataModel.getRoundingFactor());
             }
 
             dataModel.setMinAmount(minAmount);
